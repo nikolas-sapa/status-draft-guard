@@ -8,43 +8,45 @@
 </head>
 <body>
 <main class="page">
-  <header class="masthead">
-    <div>
-      <p class="eyebrow">Approval staleness guard</p>
-      <h1>Status Draft Guard</h1>
-      <p class="lede">Approved scope, status, and ETA were snapshotted when the approval completed. This panel flags any live fields that have since diverged.</p>
+
+  <section class="hero" id="hero" data-tone="loading">
+    <div class="hero-icon" id="hero-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path id="hero-icon-path" d="M12 8v5M12 16.5v.01M10.3 3.9 2.6 17a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
     </div>
-    <div class="verdict" id="verdict" data-tone="clean">
-      <span class="verdict-count" id="verdict-count">–</span>
-      <span class="verdict-label" id="verdict-label">checking…</span>
+    <div class="hero-text">
+      <h1 id="hero-title">Checking approval evidence…</h1>
+      <p id="hero-sub">Comparing the approved snapshot against live issue fields.</p>
     </div>
-  </header>
+  </section>
 
-  <section class="columns">
-    <article class="col" id="approved-col" aria-labelledby="h-approved" hidden>
-      <h2 id="h-approved">Approved snapshot</h2>
-      <p class="col-sub" id="approved-meta">Stored when approval completed.</p>
-      <dl class="facts" id="approved-facts"></dl>
-    </article>
+  <section class="card" id="comparison-card" hidden>
+    <header class="card-head">
+      <h2>Approved versus current</h2>
+      <p class="card-sub" id="captured-meta"></p>
+    </header>
+    <div class="diff" id="diff-rows"></div>
+  </section>
 
-    <article class="col col-guard" aria-labelledby="h-guard">
-      <h2 id="h-guard">Guard result</h2>
-      <p class="col-sub">Per-field comparison of the snapshot against live values.</p>
-      <div class="results" id="results"></div>
-    </article>
+  <section class="card" id="impact-card" hidden>
+    <header class="card-head">
+      <h2>Connected impact</h2>
+      <p class="card-sub">Work items linked to this issue in the Teamwork Graph. Dependents inherit the risk of a stale approval.</p>
+    </header>
+    <p class="impact-summary" id="impact-summary"></p>
+    <ul class="impact-list" id="impact-list"></ul>
+  </section>
 
-    <article class="col" aria-labelledby="h-current">
-      <h2 id="h-current">Live issue fields</h2>
-      <p class="col-sub">Current values read from this Jira issue.</p>
-      <dl class="facts" id="current-facts"></dl>
-    </article>
+  <section class="empty" id="empty-card" hidden>
+    <h2>No approval snapshot yet</h2>
+    <p>When this issue completes its approval transition, Status Draft Guard snapshots the approved scope, status, and ETA. You can also capture the current fields manually below.</p>
   </section>
 
   <footer class="actions">
-    <button class="btn btn-primary" id="btn-snapshot" type="button">Mark current fields approved</button>
+    <button class="btn btn-primary" id="btn-snapshot" type="button" disabled>Mark current fields approved</button>
     <button class="btn" id="btn-retry" type="button" hidden>Retry</button>
-    <p class="note" id="status-note" role="status">Loading…</p>
+    <p class="note" id="status-note" role="status"></p>
   </footer>
+
 </main>
 <script src="bundle.js"></script>
 </body>

@@ -2,6 +2,7 @@ import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { makeResolver } from '@forge/resolver';
 import { extractFacts, fieldConfig, fieldIds } from './fields.js';
+import { fetchBlastRadius } from './graph.js';
 import {
   buildSnapshot,
   evaluateStaleness,
@@ -24,7 +25,7 @@ async function fetchIssueFields(issueId) {
     throw new Error(`issue ${issueId} fetch failed: ${res.status}`);
   }
   const data = await res.json();
-  return { fields: data.fields, config };
+  return { fields: data.fields, config, issueId: data.id };
 }
 
 async function fetchIssueFacts(issueId) {
@@ -160,26 +161,32 @@ export const onIssueUpdated = async (event) => {
 const contextIssueKey = (context) =>
   context.extension?.issue?.key || context.extension?.issue?.id;
 
-async function panelPayload(issueKey) {
+async function panelPayload(issueKey, cloudId) {
   const snapshot = await kvs.get(snapshotKey(issueKey));
-  const current = await fetchIssueFacts(issueKey);
+  const { fields, config, issueId } = await fetchIssueFields(issueKey);
+  const current = extractFacts(fields, config);
+  const blastRadius = await fetchBlastRadius({ cloudId, issueId: issueId || issueKey });
   return {
     snapshot: snapshot || null,
     current,
     outcome: evaluateStaleness(snapshot, current),
-    fieldsConfigured: fieldIds(fieldConfig()),
+    fieldsConfigured: fieldIds(config),
+    blastRadius,
   };
 }
 
+const resolverCloudId = (context, payload) =>
+  context?.cloudId || context?.tenant?.cloudId || payload?.cloudId || null;
+
 export const handler = makeResolver({
-  getReview: async ({ context }) => {
+  getReview: async ({ context, payload }) => {
     const issueKey = contextIssueKey(context);
-    return panelPayload(issueKey);
+    return panelPayload(issueKey, resolverCloudId(context, payload));
   },
-  snapshotNow: async ({ context }) => {
+  snapshotNow: async ({ context, payload }) => {
     const issueKey = contextIssueKey(context);
     await captureSnapshot(issueKey, issueKey, 'issue-action');
-    return panelPayload(issueKey);
+    return panelPayload(issueKey, resolverCloudId(context, payload));
   },
 });
 
@@ -188,8 +195,10 @@ export const checkApprovalStaleness = async (payload = {}) => {
   if (!issueKey) {
     return { status: 'missing_issue', error: 'Provide a Jira issue key or invoke this tool from an issue context.' };
   }
+  const cloudId = payload.context?.cloudId || payload.context?.tenant?.cloudId || null;
   const snapshot = await kvs.get(snapshotKey(issueKey));
-  const current = await fetchIssueFacts(issueKey);
+  const { fields: jiraFields, config, issueId } = await fetchIssueFields(issueKey);
+  const current = extractFacts(jiraFields, config);
   const outcome = evaluateStaleness(snapshot, current);
   if (!snapshot || !outcome) {
     return {
@@ -199,6 +208,7 @@ export const checkApprovalStaleness = async (payload = {}) => {
       current,
     };
   }
+  const blastRadius = await fetchBlastRadius({ cloudId, issueId: issueId || issueKey });
   return {
     issueKey,
     status: outcome.status,
@@ -208,6 +218,7 @@ export const checkApprovalStaleness = async (payload = {}) => {
     capturedAt: snapshot.capturedAt,
     source: snapshot.source,
     fields: outcome.review.fields,
+    blastRadius,
   };
 };
 

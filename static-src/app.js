@@ -1,128 +1,231 @@
-import { invoke } from '@forge/bridge';
+import { invoke, view } from '@forge/bridge';
 
-const FIELD_LABELS = { scope: 'Affected services', status: 'Status', eta: 'ETA' };
-const RESULT_LABELS = {
-  current: 'matches approved snapshot',
-  stale: 'stale — diverged since approval',
-  conflicting: 'conflicting — matches neither',
-  no_claim: 'no claim',
+const FIELD_LABELS = { scope: 'Scope', status: 'Status', eta: 'ETA' };
+const FIELD_ORDER = ['scope', 'status', 'eta'];
+
+const ICONS = {
+  warn: 'M12 8v5M12 16.5v.01M10.3 3.9 2.6 17a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z',
+  check: 'M20 6 9 17l-5-5',
+  shield: 'M12 22s8-3.6 8-10V5.4L12 2 4 5.4V12c0 6.4 8 10 8 10Z',
 };
 
 let latestRequestId = 0;
+let cloudIdPromise = null;
 
-function fmtEta(iso) {
-  if (iso === null || iso === undefined) return 'No ETA';
-  return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
+function getCloudId() {
+  if (!cloudIdPromise) {
+    cloudIdPromise = view
+      .getContext()
+      .then((ctx) => ctx.cloudId || null)
+      .catch(() => null);
+  }
+  return cloudIdPromise;
 }
 
-function renderFacts(el, state) {
-  const rows = [
-    ['scope', state.scope],
-    ['status', state.status],
-    ['eta', fmtEta(state.eta)],
-  ];
-  el.replaceChildren(...rows.map(([field, value]) => {
-    const row = document.createElement('div');
-    row.className = 'fact';
-    row.dataset.field = field;
-    const label = document.createElement('dt');
-    label.textContent = FIELD_LABELS[field];
-    const content = document.createElement('dd');
-    if (field === 'scope') {
-      if (value.length === 0) content.textContent = 'None';
-      for (const service of value) {
-        const item = document.createElement('span');
-        item.className = 'scope-item';
-        item.textContent = service;
-        content.append(item);
-      }
-    } else {
-      content.textContent = value === null ? 'Unset' : value;
+function el(id) {
+  return document.getElementById(id);
+}
+
+function fmtEta(iso) {
+  if (iso === null || iso === undefined) return null;
+  const datePart = iso.slice(0, 10);
+  const timePart = iso.slice(11, 16);
+  return timePart && timePart !== '00:00' ? `${datePart} ${timePart} UTC` : datePart;
+}
+
+function valueNode(field, value) {
+  const span = document.createElement('span');
+  if (field === 'scope') {
+    if (!value || value.length === 0) {
+      span.innerHTML = '<span class="none">none</span>';
+      return span;
     }
-    row.append(label, content);
-    return row;
-  }));
+    for (const item of value) {
+      const chip = document.createElement('span');
+      chip.className = 'scope-chip';
+      chip.textContent = item;
+      span.append(chip);
+    }
+    return span;
+  }
+  if (field === 'eta') {
+    const fmt = fmtEta(value);
+    span.textContent = fmt || '';
+    if (!fmt) span.innerHTML = '<span class="none">no ETA</span>';
+    return span;
+  }
+  if (value === null || value === undefined || value === '') {
+    span.innerHTML = '<span class="none">unset</span>';
+    return span;
+  }
+  span.textContent = value;
+  return span;
+}
+
+function setHero(tone, title, sub) {
+  const hero = el('hero');
+  hero.dataset.tone = tone;
+  el('hero-title').textContent = title;
+  el('hero-sub').textContent = sub;
+  const iconPath = document.getElementById('hero-icon-path');
+  iconPath.setAttribute('d', tone === 'aligned' ? ICONS.check : tone === 'none' ? ICONS.shield : ICONS.warn);
+}
+
+function renderDiff(snapshot, current, outcome) {
+  const rows = el('diff-rows');
+  rows.replaceChildren();
+  const resultsByField = {};
+  for (const f of outcome?.review?.fields || []) resultsByField[f.field] = f.result;
+
+  for (const field of FIELD_ORDER) {
+    const result = resultsByField[field] || 'current';
+    const stale = result === 'stale' || result === 'conflicting';
+    const row = document.createElement('div');
+    row.className = 'diff-row';
+    row.dataset.state = stale ? 'stale' : 'aligned';
+
+    const label = document.createElement('div');
+    label.className = 'diff-field';
+    label.textContent = FIELD_LABELS[field];
+
+    const approved = document.createElement('div');
+    approved.className = 'diff-val diff-approved';
+    approved.append(valueNode(field, snapshot.values[field]));
+
+    const arrow = document.createElement('div');
+    arrow.className = 'diff-arrow';
+    arrow.innerHTML = stale
+      ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'
+      : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#22a06b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+
+    const currentEl = document.createElement('div');
+    currentEl.className = 'diff-val diff-current';
+    currentEl.append(valueNode(field, current[field]));
+
+    row.append(label, approved, arrow, currentEl);
+    rows.append(row);
+  }
+}
+
+function renderImpact(blastRadius, isStale) {
+  const card = el('impact-card');
+  if (!blastRadius || blastRadius.status !== 'ok') {
+    card.hidden = true;
+    return;
+  }
+  const dependents = blastRadius.dependents || [];
+  const related = blastRadius.related || [];
+  if (dependents.length === 0 && related.length === 0) {
+    card.hidden = true;
+    return;
+  }
+  card.hidden = false;
+
+  const summary = el('impact-summary');
+  summary.replaceChildren();
+  if (dependents.length > 0) {
+    const strong = document.createElement('strong');
+    strong.textContent = `${dependents.length} work item${dependents.length === 1 ? ' is' : 's are'} blocked by this issue`;
+    summary.append(strong, document.createTextNode(isStale ? ' — downstream work is proceeding on stale approved facts.' : ' — currently consistent with the approved facts.'));
+  } else {
+    summary.textContent = `${related.length} connected work item${related.length === 1 ? '' : 's'}, none blocked by this issue.`;
+  }
+
+  const list = el('impact-list');
+  list.replaceChildren();
+  const renderItem = (item, kind) => {
+    const li = document.createElement('li');
+    const key = document.createElement('span');
+    key.className = 'impact-key';
+    key.textContent = item.key || item.id.split(':').pop();
+    const title = document.createElement('span');
+    title.className = 'impact-title';
+    title.textContent = item.summary || '(summary unavailable)';
+    li.append(key, title);
+    const statusText = typeof item.status === 'string' ? item.status : item.status?.name;
+    if (statusText) {
+      const status = document.createElement('span');
+      status.className = 'impact-status';
+      status.textContent = statusText;
+      li.append(status);
+    }
+    const kindEl = document.createElement('span');
+    kindEl.className = 'impact-kind';
+    kindEl.textContent = kind;
+    li.append(kindEl);
+    return li;
+  };
+  for (const item of dependents) list.append(renderItem(item, 'blocked'));
+  for (const item of related) list.append(renderItem(item, 'linked'));
 }
 
 async function refresh() {
   const requestId = ++latestRequestId;
-  const note = document.getElementById('status-note');
-  const payloadBtn = document.getElementById('btn-snapshot');
+  const note = el('status-note');
+  const snapshotBtn = el('btn-snapshot');
+  snapshotBtn.disabled = true;
+  note.textContent = '';
+
   let payload;
   try {
-    payload = await invoke('getReview');
+    const cloudId = await getCloudId();
+    payload = await invoke('getReview', { cloudId });
   } catch {
     if (requestId !== latestRequestId) return;
-    note.textContent = 'Couldn’t load the guard review. Check the app logs and retry.';
-    document.getElementById('btn-retry').hidden = false;
+    setHero('none', 'Could not load the guard review', 'Check the app logs, then retry.');
+    el('btn-retry').hidden = false;
     return;
   }
   if (requestId !== latestRequestId) return;
 
-  const { snapshot, current, outcome } = payload;
-
-  const approvedEl = document.getElementById('approved-facts');
-  const currentEl = document.getElementById('current-facts');
-  renderFacts(currentEl, current);
-
-  const results = document.getElementById('results');
-  const verdict = document.getElementById('verdict');
-  const approvedCol = document.getElementById('approved-col');
+  const { snapshot, current, outcome, blastRadius } = payload;
+  const isStale = outcome?.status === 'needs_review';
 
   if (!snapshot) {
-    approvedCol.hidden = true;
-    results.replaceChildren();
-    document.getElementById('verdict-count').textContent = '–';
-    document.getElementById('verdict-label').textContent = 'no approval snapshot';
-    verdict.dataset.tone = 'clean';
-    note.textContent =
-      'No approval snapshot yet. Run the approval transition or use “Mark current fields approved”.';
-    payloadBtn.disabled = false;
-    document.getElementById('btn-retry').hidden = true;
+    setHero('none', 'No approval evidence yet', 'This issue has no approved snapshot to compare against.');
+    el('comparison-card').hidden = true;
+    el('empty-card').hidden = false;
+    renderImpact(blastRadius, false);
+    snapshotBtn.disabled = false;
+    el('btn-retry').hidden = true;
     return;
   }
 
-  approvedCol.hidden = false;
-  renderFacts(approvedEl, snapshot.values);
-  document.getElementById('approved-meta').textContent =
-    `Captured ${snapshot.capturedAt ? snapshot.capturedAt.slice(0, 16).replace('T', ' ') + ' UTC' : 'unknown time'} via ${snapshot.source || 'unknown'}.`;
+  el('empty-card').hidden = true;
+  el('comparison-card').hidden = false;
 
-  results.replaceChildren(...outcome.review.fields.map((f) => {
-    const chip = document.createElement('div');
-    chip.className = 'chip';
-    chip.dataset.result = f.result;
-    chip.dataset.field = f.field;
-    const field = document.createElement('span');
-    field.className = 'chip-field';
-    field.textContent = f.field;
-    const label = document.createElement('span');
-    label.textContent = RESULT_LABELS[f.result];
-    chip.append(field, label);
-    return chip;
-  }));
+  const captured = snapshot.capturedAt
+    ? `Snapshot captured ${snapshot.capturedAt.slice(0, 16).replace('T', ' ')} UTC via ${snapshot.source || 'unknown source'}.`
+    : 'Snapshot capture time unknown.';
+  el('captured-meta').textContent = captured;
 
-  const attention = outcome.staleFields.length;
-  document.getElementById('verdict-count').textContent = String(attention);
-  document.getElementById('verdict-label').textContent =
-    attention === 0 ? 'fields aligned' : 'stale field' + (attention === 1 ? '' : 's');
-  verdict.dataset.tone = attention > 0 ? 'attention' : 'clean';
+  renderDiff(snapshot, current, outcome);
+  renderImpact(blastRadius, isStale);
 
-  note.textContent =
-    outcome.status === 'needs_review'
-      ? `${attention} approved field${attention === 1 ? ' has' : 's have'} diverged. Approval should be re-visited.`
-      : 'Issue still matches the approved snapshot.';
+  const staleCount = outcome?.staleFields?.length || 0;
+  if (isStale) {
+    setHero(
+      'stale',
+      `Stale approval — ${staleCount} field${staleCount === 1 ? '' : 's'} diverged`,
+      'Completion is blocked until the current facts are explicitly re-approved.',
+    );
+  } else {
+    setHero('aligned', 'Approval evidence is current', 'Live fields still match the approved snapshot.');
+  }
 
-  payloadBtn.disabled = false;
-  document.getElementById('btn-retry').hidden = true;
+  snapshotBtn.disabled = false;
+  el('btn-retry').hidden = true;
 }
 
-document.getElementById('btn-snapshot').addEventListener('click', async () => {
-  const btn = document.getElementById('btn-snapshot');
-  const note = document.getElementById('status-note');
+el('btn-snapshot').addEventListener('click', async () => {
+  const btn = el('btn-snapshot');
+  const note = el('status-note');
   btn.disabled = true;
   note.textContent = 'Capturing current fields as the new approved snapshot…';
   try {
-    await invoke('snapshotNow');
+    const cloudId = await getCloudId();
+    await invoke('snapshotNow', { cloudId });
+    note.textContent = '';
   } catch {
     note.textContent = 'Snapshot failed. Check the app logs and retry.';
     btn.disabled = false;
@@ -131,6 +234,6 @@ document.getElementById('btn-snapshot').addEventListener('click', async () => {
   refresh();
 });
 
-document.getElementById('btn-retry').addEventListener('click', refresh);
+el('btn-retry').addEventListener('click', refresh);
 
 refresh();

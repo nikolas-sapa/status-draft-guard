@@ -5,6 +5,7 @@ import { kvs } from '@forge/kvs';
 import { reviewDraft, ReviewError } from '../src/review.js';
 import { extractFacts, fieldConfig, normalizeEta } from '../src/fields.js';
 import { checkApprovalStaleness, handler, onIssueUpdated, validateApprovalFreshness } from '../src/index.js';
+import { fetchBlastRadius, issueAri } from '../src/graph.js';
 import {
   buildSnapshot,
   evaluateStaleness,
@@ -24,6 +25,23 @@ const approvedFacts = {
   status: 'identified',
   eta: '2026-01-15T12:30:00Z',
 };
+
+
+function mockUserGraph(t, graphImpl) {
+  t.mock.method(api, 'asUser', () => ({
+    requestTeamworkGraph: graphImpl || (async () => { throw new Error('graph offline in test'); }),
+  }));
+}
+
+function graphResult(items) {
+  return {
+    data: {
+      jiraWorkItemHierarchy: {
+        edges: items.map((node) => ({ node })),
+      },
+    },
+  };
+}
 
 test('extractFacts maps Jira components and custom fields to guard facts', () => {
   const facts = extractFacts(jiraFields);
@@ -243,10 +261,13 @@ test('getReview reads only for both stale and aligned issues', async (t) => {
     return { ok: true, json: async () => ({ fields: { ...jiraFields, customfield_10031: status } }) };
   });
   t.mock.method(api, 'asApp', () => ({ requestJira }));
+  mockUserGraph(t, async () => graphResult([
+    { id: 'ari:cloud:jira:c:issue/1', key: 'INC-9', summary: 'downstream', status: { name: 'Open' } },
+  ]));
 
   const request = {
     call: { functionKey: 'getReview' },
-    context: { extension: { issue: { key: issueKey } } },
+    context: { cloudId: 'cloud-1', extension: { issue: { key: issueKey } } },
   };
   const changed = await handler(request);
   assert.equal(changed.outcome.status, 'needs_review');
@@ -258,6 +279,8 @@ test('getReview reads only for both stale and aligned issues', async (t) => {
   const aligned = await handler(request);
   assert.equal(aligned.outcome.status, 'aligned');
   assert.deepEqual(aligned.outcome.staleFields, []);
+  assert.equal(aligned.blastRadius.status, 'ok');
+  assert.deepEqual(aligned.blastRadius.dependents.map((d) => d.key), ['INC-9']);
   assert.equal(get.mock.callCount(), 2);
   assert.equal(requestJira.mock.callCount(), 2);
 });
@@ -275,10 +298,16 @@ test('Rovo action reports exact stale approval fields read-only', async (t) => {
     return { ok: true, json: async () => ({ fields: { ...jiraFields, customfield_10031: 'monitoring' } }) };
   });
   t.mock.method(api, 'asApp', () => ({ requestJira }));
+  mockUserGraph(t, async () => graphResult([
+    { id: 'ari:cloud:jira:c:issue/2', key: 'INC-10', summary: 'dependent work', status: { name: 'To Do' } },
+    { id: 'ari:cloud:jira:c:issue/2', key: 'INC-10', summary: 'dependent work', status: { name: 'To Do' } },
+  ]));
 
-  const result = await checkApprovalStaleness({ issueKey });
+  const result = await checkApprovalStaleness({ issueKey, context: { cloudId: 'cloud-1' } });
 
   assert.equal(result.status, 'needs_review');
+  assert.equal(result.blastRadius.status, 'ok');
+  assert.equal(result.blastRadius.dependents.length, 1);
   assert.deepEqual(result.staleFields, ['status']);
   assert.equal(result.approved.status, 'identified');
   assert.equal(result.current.status, 'monitoring');
@@ -366,4 +395,56 @@ test('onIssueUpdated evaluates integration-made field drift', async (t) => {
   assert.deepEqual(writes, ['property', 'comment', 'verdict']);
   assert.equal(getVerdict().status, 'needs_review');
   assert.deepEqual(getVerdict().staleFields, ['status']);
+});
+
+test('issueAri builds a graph ARI only from complete parts', () => {
+  assert.equal(issueAri('cloud-1', '10042'), 'ari:cloud:jira:cloud-1:issue/10042');
+  assert.equal(issueAri(null, '10042'), null);
+  assert.equal(issueAri('cloud-1', null), null);
+});
+
+test('fetchBlastRadius separates dependents from context and dedupes', async () => {
+  const calls = [];
+  const requestGraph = async (query, variables) => {
+    calls.push(variables.kinds);
+    if (variables.kinds.includes('BLOCKS')) {
+      return graphResult([
+        { id: 'a', key: 'SDG-5', summary: 'blocked downstream', status: { name: 'Open' } },
+        { id: 'a', key: 'SDG-5', summary: 'blocked downstream', status: { name: 'Open' } },
+      ]);
+    }
+    return graphResult([
+      { id: 'b', key: 'SDG-1', summary: 'parent epic', status: { name: 'In Progress' } },
+    ]);
+  };
+  const result = await fetchBlastRadius({ cloudId: 'c', issueId: '100', requestGraph });
+  assert.equal(result.status, 'ok');
+  assert.equal(result.dependents.length, 1);
+  assert.equal(result.dependents[0].key, 'SDG-5');
+  assert.equal(result.related.length, 1);
+  assert.deepEqual(calls, [['BLOCKS'], ['BLOCKED_BY', 'PARENT', 'CHILD', 'LINKED']]);
+});
+
+test('fetchBlastRadius falls back to minimal fields when rich query errors', async () => {
+  let richCalls = 0;
+  const requestGraph = async (query) => {
+    if (query.includes('summary')) {
+      richCalls += 1;
+      return { errors: [{ message: 'unknown field summary' }] };
+    }
+    return graphResult([{ id: 'ari-only' }]);
+  };
+  const result = await fetchBlastRadius({ cloudId: 'c', issueId: '100', requestGraph });
+  assert.equal(result.status, 'ok');
+  assert.equal(richCalls > 0, true);
+  assert.equal(result.dependents.length + result.related.length >= 1, true);
+});
+
+test('fetchBlastRadius degrades gracefully when graph is unreachable', async () => {
+  const requestGraph = async () => { throw new Error('no grants'); };
+  const result = await fetchBlastRadius({ cloudId: 'c', issueId: '100', requestGraph });
+  assert.equal(result.status, 'unavailable');
+  assert.match(result.reason, /no grants/);
+  const missing = await fetchBlastRadius({ cloudId: null, issueId: null, requestGraph });
+  assert.equal(missing.status, 'unavailable');
 });
