@@ -33,7 +33,10 @@ const DEPENDENT_KINDS = ['BLOCKS'];
 const CONTEXT_KINDS = ['BLOCKED_BY', 'PARENT', 'CHILD', 'LINKED'];
 
 async function runQuery(requestGraph, query, ari, kinds) {
-  const result = await requestGraph(query, { ari, kinds });
+  let result = await requestGraph(query, { ari, kinds });
+  if (result && typeof result.json === 'function') {
+    result = await result.json();
+  }
   if (result?.errors?.length) {
     throw new Error(result.errors[0].message || 'teamwork graph query error');
   }

@@ -448,3 +448,13 @@ test('fetchBlastRadius degrades gracefully when graph is unreachable', async () 
   const missing = await fetchBlastRadius({ cloudId: null, issueId: null, requestGraph });
   assert.equal(missing.status, 'unavailable');
 });
+
+test('fetchBlastRadius unwraps fetch-like APIResponse objects', async () => {
+  const requestGraph = async () => ({
+    status: 200,
+    json: async () => graphResult([{ id: 'x', key: 'SDG-7', summary: 'wrapped', status: { name: 'Open' } }]),
+  });
+  const result = await fetchBlastRadius({ cloudId: 'c', issueId: '100', requestGraph });
+  assert.equal(result.status, 'ok');
+  assert.equal(result.dependents[0].key, 'SDG-7');
+});
