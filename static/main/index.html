@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Status Draft Guard</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main class="page">
+  <header class="masthead">
+    <div>
+      <p class="eyebrow">Approval staleness guard</p>
+      <h1>Status Draft Guard</h1>
+      <p class="lede">Approved scope, status, and ETA were snapshotted when the approval completed. This panel flags any live fields that have since diverged.</p>
+    </div>
+    <div class="verdict" id="verdict" data-tone="clean">
+      <span class="verdict-count" id="verdict-count">–</span>
+      <span class="verdict-label" id="verdict-label">checking…</span>
+    </div>
+  </header>
+
+  <section class="columns">
+    <article class="col" id="approved-col" aria-labelledby="h-approved" hidden>
+      <h2 id="h-approved">Approved snapshot</h2>
+      <p class="col-sub" id="approved-meta">Stored when approval completed.</p>
+      <dl class="facts" id="approved-facts"></dl>
+    </article>
+
+    <article class="col col-guard" aria-labelledby="h-guard">
+      <h2 id="h-guard">Guard result</h2>
+      <p class="col-sub">Per-field comparison of the snapshot against live values.</p>
+      <div class="results" id="results"></div>
+    </article>
+
+    <article class="col" aria-labelledby="h-current">
+      <h2 id="h-current">Live issue fields</h2>
+      <p class="col-sub">Current values read from this Jira issue.</p>
+      <dl class="facts" id="current-facts"></dl>
+    </article>
+  </section>
+
+  <footer class="actions">
+    <button class="btn btn-primary" id="btn-snapshot" type="button">Mark current fields approved</button>
+    <button class="btn" id="btn-retry" type="button" hidden>Retry</button>
+    <p class="note" id="status-note" role="status">Loading…</p>
+  </footer>
+</main>
+<script src="bundle.js"></script>
+</body>
+</html>

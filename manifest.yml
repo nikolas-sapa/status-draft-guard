@@ -1,0 +1,91 @@
+modules:
+  rovo:mcp:
+    - key: approval-staleness-mcp
+      name: Approval Guard MCP
+      tools:
+        - check-approval-staleness
+  rovo:skill:
+    - key: approval-staleness-review
+      source:
+        dir: skills/approval-staleness-review
+      dependencies:
+        tools:
+          - check-approval-staleness
+  action:
+    - key: check-approval-staleness
+      name: Check approval staleness
+      function: check-staleness-fn
+      actionVerb: GET
+      description: >-
+        Read the approval snapshot and live Jira fields for an issue, then report
+        whether scope, status, or ETA drifted after approval. Read-only.
+      inputs:
+        issueKey:
+          title: Jira issue key
+          type: string
+          required: false
+          description: The issue to check, for example SDG-2. Uses the current issue context when omitted.
+  jira:workflowValidator:
+    - key: approval-freshness-validator
+      name: Status Draft Guard - fresh approval evidence
+      description: >-
+        Blocks a transition when the approved scope, status, or ETA no longer
+        matches the live issue. Add this validator to the completion transition
+        that requires fresh approval evidence.
+      function: approval-validator-fn
+  jira:workflowPostFunction:
+    - key: approval-snapshot
+      name: Status Draft Guard - snapshot approval
+      description: >-
+        Captures the approved scope, status, and ETA when the approval
+        transition completes. Add this post function to the transition that runs
+        when an approval is granted.
+      function: snapshot-approval-fn
+  jira:issuePanel:
+    - key: staleness-panel
+      resource: guard-ui
+      resolver:
+        function: ui-resolver-fn
+      title: Approval staleness
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  jira:issueAction:
+    - key: status-draft-guard-action
+      resource: guard-ui
+      resolver:
+        function: ui-resolver-fn
+      title: Status Draft Guard
+  trigger:
+    - key: issue-updated-watch
+      function: check-divergence-fn
+      events:
+        - avi:jira:updated:issue
+  function:
+    - key: approval-validator-fn
+      handler: index.validateApprovalFreshness
+    - key: snapshot-approval-fn
+      handler: index.snapshotApproval
+    - key: check-divergence-fn
+      handler: index.onIssueUpdated
+    - key: ui-resolver-fn
+      handler: index.handler
+    - key: check-staleness-fn
+      handler: index.checkApprovalStaleness
+resources:
+  - key: guard-ui
+    path: static/main
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - storage:app
+app:
+  runtime:
+    name: nodejs22.x
+  rovo:
+    tag: sdguard
+    description: Detect stale Jira approval evidence before work completes.
+    keywords:
+      - approval
+      - staleness
+      - jira
+  id: ari:cloud:ecosystem::app/60134ea0-7861-4bbd-b25e-ca6a3c9c2d5e

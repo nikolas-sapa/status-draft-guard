@@ -1,0 +1,108 @@
+{
+  "capturedAt": "2026-12-12T21:10:34.038496+00:00",
+  "site": "one-atlas-mgdx.atlassian.net",
+  "project": "SDG",
+  "workflow": "Software Simplified Workflow for Project SDG",
+  "workflowRulesVerified": {
+    "inProgressPostFunction": "forge:workflow-post-function -> approval-snapshot",
+    "doneValidator": "forge:expression-validator -> approval-freshness-validator"
+  },
+  "issue": "SDG-2",
+  "approvalSnapshot": {
+    "capturedAt": "2026-12-12T21:06:14.399Z",
+    "source": "workflow-post-function",
+    "values": {
+      "eta": "2026-12-20T00:00:00Z",
+      "scope": [
+        "checkout-release"
+      ],
+      "status": "High"
+    }
+  },
+  "blockedCompletion": {
+    "operation": "to-done",
+    "transition": {
+      "id": "41",
+      "name": "Done",
+      "to": "Done"
+    },
+    "result": {
+      "ok": false,
+      "status": 400,
+      "body": {
+        "errorMessages": [
+          "Status Draft Guard: stale approval evidence (scope approved [checkout-release], now [checkout-release, payments]; status approved High, now Highest; eta approved 2026-12-20T00:00:00Z, now 2026-12-21T00:00:00Z). Re-approve the current facts before completing."
+        ],
+        "errors": {}
+      }
+    }
+  },
+  "reapproval": {
+    "ok": true,
+    "snapshot": {
+      "values": {
+        "scope": [
+          "checkout-release",
+          "payments"
+        ],
+        "status": "Highest",
+        "eta": "2026-12-21T00:00:00Z"
+      },
+      "capturedAt": "2026-12-12T21:09:27.638Z",
+      "source": "demo-harness"
+    }
+  },
+  "completionAfterReapproval": {
+    "rawResponseFile": "empty because successful Jira transition returns HTTP 204",
+    "finalInspect": {
+      "issueStatus": 200,
+      "issue": {
+        "expand": "renderedFields,names,schema,operations,editmeta,changelog,versionedRepresentations",
+        "id": "66401",
+        "self": "https://api.atlassian.com/ex/jira/dd1dcc3f-6fe0-4d4f-ad07-1896c7ef2f87/rest/api/3/issue/66401",
+        "key": "SDG-2",
+        "fields": {
+          "priority": {
+            "self": "https://api.atlassian.com/ex/jira/dd1dcc3f-6fe0-4d4f-ad07-1896c7ef2f87/rest/api/3/priority/1",
+            "iconUrl": "https://one-atlas-mgdx.atlassian.net/images/icons/priorities/highest_new.svg",
+            "name": "Highest",
+            "id": "1"
+          },
+          "duedate": "2026-12-21",
+          "status": {
+            "self": "https://api.atlassian.com/ex/jira/dd1dcc3f-6fe0-4d4f-ad07-1896c7ef2f87/rest/api/3/status/10002",
+            "description": "",
+            "iconUrl": "https://api.atlassian.com/ex/jira/dd1dcc3f-6fe0-4d4f-ad07-1896c7ef2f87/",
+            "name": "Done",
+            "id": "10002",
+            "statusCategory": {
+              "self": "https://api.atlassian.com/ex/jira/dd1dcc3f-6fe0-4d4f-ad07-1896c7ef2f87/rest/api/3/statuscategory/3",
+              "id": 3,
+              "key": "done",
+              "colorName": "green",
+              "name": "Done"
+            }
+          },
+          "labels": [
+            "checkout-release",
+            "payments"
+          ]
+        }
+      },
+      "propertyStatus": 404,
+      "property": null,
+      "snapshot": {
+        "capturedAt": "2026-12-12T21:09:27.638Z",
+        "source": "demo-harness",
+        "values": {
+          "eta": "2026-12-21T00:00:00Z",
+          "scope": [
+            "checkout-release",
+            "payments"
+          ],
+          "status": "Highest"
+        }
+      }
+    }
+  }
+}
