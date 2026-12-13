@@ -22,29 +22,30 @@ Live Jira proof completed on `one-atlas-mgdx.atlassian.net` in project `SDG` on 
 - Temporary setup webtrigger and token were removed.
 - Production Forge deployment succeeded as version `3.1.0` with least-privilege scopes.
 
-Machine-readable proof: `../evidence/live-jira-proof.json`.
+Machine-readable proof: `evidence/live-jira-proof.json`.
 
 ## Main artifacts
 
 | Path | What |
 |---|---|
-| `forge-app/` | real Forge app source |
-| `forge-app/JUDGES.md` | judge installation and end-to-end proof instructions |
-| `forge-app/README.md` | implementation and verification details |
+| `JUDGES.md` | judge installation and end-to-end proof instructions |
+| `SETUP.md` | owner/operator deployment runbook |
+| `manifest.yml` | Forge app manifest with least-privilege scopes |
+| `src/` | post function, validator, trigger, action, resolver logic |
+| `skills/approval-staleness-review/` | reusable Rovo skill |
 | `evidence/live-jira-proof.json` | live workflow proof captured from Jira/Forge |
-| `demo-local-v2.mp4` | older local simulator rehearsal only; not the final live-Jira demo |
 
 ## Verification
 
 ```bash
-cd forge-app
+npm install
 npm test       # 24 tests
 npm run build  # Custom UI bundle
-../toolchain/forge-atlassian lint
+forge lint     # requires Atlassian Forge CLI
 ```
 
 Current local result: **24/24 tests passed**, build passed, Forge lint passed.
 
 ## Important distinction
 
-`demo-local-v2.mp4` and the root simulator files are synthetic rehearsal artifacts only. The live Codegeist claims come from the installed Forge app, project `SDG`, issue `SDG-2`, and `evidence/live-jira-proof.json`.
+The live Codegeist claims come from the installed Forge app, project `SDG`, issue `SDG-2`, and `evidence/live-jira-proof.json` — not from any simulator.
