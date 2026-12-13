@@ -1,6 +1,6 @@
 # Status Draft Guard — Atlassian Codegeist entry
 
-Approval-staleness guard for Jira. When an approval transition completes, a Forge workflow post function snapshots approved facts. A workflow validator blocks completion when those facts later drift. An issue-update trigger, issue panel, issue action, Rovo skill, and MCP tool expose the same verdict to the team.
+Approval-staleness guard for Jira. When an approval transition completes, a Forge workflow post function snapshots approved facts. A workflow validator blocks completion when those facts later drift. An issue-update trigger, issue panel, issue action, Rovo skill, and MCP tool expose the same verdict to the team. The panel and agent tool also consume the Teamwork Graph to report the blast radius of a stale approval: which downstream work items are blocked by the issue and therefore inherit the risk.
 
 The live proof uses standard Jira fields so judges do not need custom fields:
 
@@ -33,18 +33,19 @@ Machine-readable proof: `evidence/live-jira-proof.json`.
 | `manifest.yml` | Forge app manifest with least-privilege scopes |
 | `src/` | post function, validator, trigger, action, resolver logic |
 | `skills/approval-staleness-review/` | reusable Rovo skill |
+| `src/graph.js` | Teamwork Graph blast radius (`jiraWorkItemHierarchy` curated query) |
 | `evidence/live-jira-proof.json` | live workflow proof captured from Jira/Forge |
 
 ## Verification
 
 ```bash
 npm install
-npm test       # 24 tests
+npm test       # 28 tests
 npm run build  # Custom UI bundle
 forge lint     # requires Atlassian Forge CLI
 ```
 
-Current local result: **24/24 tests passed**, build passed, Forge lint passed.
+Current local result: **28/28 tests passed**, build passed, Forge lint passed.
 
 ## Important distinction
 
